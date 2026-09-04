@@ -6,8 +6,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
+import org.slf4j.MDC;
+import com.example.inventory.logging.CorrelationIdFilter;
 
 import java.io.IOException;
+import java.util.Collections;
 
 @Configuration
 public class RestTemplateConfig {
@@ -25,6 +29,22 @@ public class RestTemplateConfig {
                 super.handleError(response);
             }
         });
+
+        // Propagate the current request's correlation ID onto every outbound
+        // call this RestTemplate makes, so the callee's logs can be joined
+        // with the caller's logs on X-Correlation-ID.
+        restTemplate.setInterceptors(Collections.singletonList(correlationIdInterceptor()));
+
         return restTemplate;
+    }
+
+    private ClientHttpRequestInterceptor correlationIdInterceptor() {
+        return (request, body, execution) -> {
+            String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+            if (correlationId != null) {
+                request.getHeaders().add(CorrelationIdFilter.HEADER_NAME, correlationId);
+            }
+            return execution.execute(request, body);
+        };
     }
 }

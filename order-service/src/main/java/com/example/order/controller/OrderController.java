@@ -8,6 +8,7 @@ import com.example.order.service.ServiceHealthClient;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +22,7 @@ import static com.example.order.config.CircuitBreakerConfig.*;
 @RestController
 @RequestMapping("/api/orders")
 @RequiredArgsConstructor
+@Slf4j
 public class OrderController {
 
     private final OrderService orderService;
@@ -30,23 +32,34 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<Order> create(@RequestBody CreateOrderRequest req) {
-        return ResponseEntity.ok(orderService.createOrder(req));
+        log.info("POST /api/orders customerId={} productId={} quantity={}",
+                req.getCustomerId(), req.getProductId(), req.getQuantity());
+        Order order = orderService.createOrder(req);
+        log.info("Order {} accepted, status={}", order.getId(), order.getStatus());
+        return ResponseEntity.ok(order);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Order> get(@PathVariable String id) {
+        log.debug("GET /api/orders/{}", id);
         return orderRepository.findById(UUID.fromString(id))
                 .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseGet(() -> {
+                    log.warn("Order {} not found", id);
+                    return ResponseEntity.notFound().build();
+                });
     }
 
     @GetMapping
     public List<Order> all() {
-        return orderRepository.findAll();
+        List<Order> orders = orderRepository.findAll();
+        log.debug("GET /api/orders → {} order(s)", orders.size());
+        return orders;
     }
 
     @GetMapping("/circuit-breakers")
     public ResponseEntity<Map<String, Object>> circuitBreakerStatus() {
+        log.debug("GET /api/orders/circuit-breakers");
         Map<String, Object> result = new LinkedHashMap<>();
 
         for (String name : List.of(
@@ -75,6 +88,7 @@ public class OrderController {
 
     @GetMapping("/services/health")
     public ResponseEntity<Map<String, Object>> servicesHealth() {
+        log.debug("GET /api/orders/services/health");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("inventory", serviceHealthClient.checkInventoryHealth());
         result.put("payment", serviceHealthClient.checkPaymentHealth());

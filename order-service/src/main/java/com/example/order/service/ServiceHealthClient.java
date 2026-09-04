@@ -1,11 +1,14 @@
 package com.example.order.service;
 
 import com.example.order.config.CircuitBreakerConfig;
+import com.example.order.logging.CorrelationIdFilter;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -152,7 +155,27 @@ public class ServiceHealthClient {
     private static WebClient buildClient(String baseUrl) {
         return WebClient.builder()
                 .baseUrl(baseUrl)
+                .filter(correlationIdFilter())
                 .build();
+    }
+
+    /**
+     * Copies the current request's correlation ID (set by CorrelationIdFilter,
+     * held in MDC) onto every outbound WebClient call, so the downstream
+     * service's logs can be joined with this service's logs on the same
+     * X-Correlation-ID.
+     */
+    private static ExchangeFilterFunction correlationIdFilter() {
+        return ExchangeFilterFunction.ofRequestProcessor(request -> {
+            String correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
+            if (correlationId != null) {
+                return reactor.core.publisher.Mono.just(
+                        org.springframework.web.reactive.function.client.ClientRequest.from(request)
+                                .header(CorrelationIdFilter.HEADER_NAME, correlationId)
+                                .build());
+            }
+            return reactor.core.publisher.Mono.just(request);
+        });
     }
 
     /**

@@ -71,6 +71,13 @@
       <version>${resilience4j.version}</version>
     </dependency>
 
+    <!-- ── Structured JSON logging (correlation-ID aware) ───────────── -->
+    <dependency>
+      <groupId>net.logstash.logback</groupId>
+      <artifactId>logstash-logback-encoder</artifactId>
+      <version>7.4</version>
+    </dependency>
+
     <!-- ── Actuator (exposes /actuator/circuitbreakers) ────────────── -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

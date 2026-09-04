@@ -25,19 +25,27 @@ public class InventoryController {
 
     @GetMapping("/items")
     public List<InventoryItem> items() {
-        return inventoryItemRepository.findAll();
+        List<InventoryItem> items = inventoryItemRepository.findAll();
+        log.debug("GET /api/inventory/items → {} item(s)", items.size());
+        return items;
     }
 
     @GetMapping("/reservations")
     public List<InventoryReservation> reservations() {
-        return reservationRepository.findAll();
+        List<InventoryReservation> reservations = reservationRepository.findAll();
+        log.debug("GET /api/inventory/reservations → {} reservation(s)", reservations.size());
+        return reservations;
     }
 
     @GetMapping("/items/{productId}")
     public ResponseEntity<InventoryItem> getItem(@PathVariable String productId) {
+        log.debug("GET /api/inventory/items/{}", productId);
         return inventoryItemRepository.findByProductId(productId)
                 .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseGet(() -> {
+                    log.warn("Inventory item for product {} not found", productId);
+                    return ResponseEntity.notFound().build();
+                });
     }
 
     @GetMapping("/health")
@@ -72,6 +80,7 @@ public class InventoryController {
     public ResponseEntity<InventoryItem> createItem(@RequestBody InventoryItem item) {
         InventoryItem saved = inventoryItemRepository.save(item);
         meterRegistry.counter("inventory.item.created").increment();
+        log.info("Inventory item created: productId={} availableQty={}", saved.getProductId(), saved.getAvailableQty());
         return ResponseEntity.ok(saved);
     }
 }
